@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Mapa 3D de Terreno</title>
+<style>
+  :root {
+    --bg: #0b1016;
+    --panel: rgba(14, 20, 28, 0.82);
+    --line: rgba(255, 255, 255, 0.12);
+    --text: #e7eef7;
+    --muted: #93a4b8;
+    --accent: #4fd1c5;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  canvas { display: block; }
+
+  #ui {
+    position: fixed; top: 14px; left: 14px; width: 268px;
+    max-height: calc(100vh - 28px); overflow-y: auto;
+    background: var(--panel); backdrop-filter: blur(10px);
+    border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px; z-index: 10; font-size: 13px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.45);
+  }
+  #ui h1 { margin: 0 0 2px; font-size: 15px; letter-spacing: .2px; }
+  #ui .sub { color: var(--muted); font-size: 11px; margin-bottom: 12px; }
+  .group { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+  .group > .title { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin-bottom: 8px; }
+  .row { margin-bottom: 9px; }
+  .row label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; color: var(--muted); }
+  .row label b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; height: 18px; accent-color: var(--accent); cursor: pointer; }
+  select, input[type=number] {
+    width: 100%; background: #0e151d; color: var(--text);
+    border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font: inherit;
+  }
+  .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+  .checks label { display: flex; align-items: center; gap: 6px; color: var(--text); cursor: pointer; }
+  .checks input { accent-color: var(--accent); }
+  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  button {
+    background: #16212d; color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 9px 8px; font: inherit; cursor: pointer; transition: .15s;
+  }
+  button:hover { background: #1e2c3b; border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #06231f; border-color: transparent; font-weight: 700; }
+  button.primary:hover { filter: brightness(1.1); }
+  button.wide { grid-column: 1 / -1; }
+
+  #hud {
+    position: fixed; bottom: 14px; left: 14px; z-index: 10;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 12px; font-size: 12px; font-variant-numeric: tabular-nums;
+    display: flex; gap: 16px; backdrop-filter: blur(10px);
+  }
+  #hud span b { color: var(--accent); }
+  #help {
+    position: fixed; bottom: 14px; right: 14px; z-index: 10; text-align: right;
+    color: var(--muted); font-size: 11px; line-height: 1.6; text-shadow: 0 1px 3px #000;
+  }
+  #legend {
+    position: fixed; top: 14px; right: 14px; z-index: 10;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; font-size: 11px; backdrop-filter: blur(10px);
+  }
+  #legend .item { display: flex; align-items: center; gap: 7px; margin-top: 5px; }
+  #legend .sw { width: 13px; height: 13px; border-radius: 3px; border: 1px solid rgba(0,0,0,.35); }
+  #legend .title { text-transform: uppercase; letter-spacing: .8px; color: var(--muted); }
+  #loading {
+    position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
+    background: var(--bg); color: var(--muted); font-size: 14px;
+  }
+  @media (max-width: 720px) {
+    #ui { width: calc(100vw - 28px); max-height: 46vh; }
+    #legend, #help { display: none; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.161.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.161.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<div id="loading">carregando mapa 3D…</div>
+
+<div id="ui">
+  <h1>Mapa 3D de Terreno</h1>
+  <div class="sub">Geração procedural com ruído de Perlin (fBm)</div>
+
+  <div class="row">
+    <label>Tipo de relevo</label>
+    <select id="tipo">
+      <option value="ilha">Ilha</option>
+      <option value="montanhas">Montanhas</option>
+      <option value="colinas">Colinas</option>
+      <option value="canyon">Platôs / Canyon</option>
+    </select>
+  </div>
+
+  <div class="row">
+    <label>Semente (seed) <b id="seedVal">1337</b></label>
+    <input type="number" id="seed" value="1337" step="1" />
+  </div>
+
+  <div class="group">
+    <div class="title">Relevo</div>
+    <div class="row">
+      <label>Altura máxima <b id="alturaVal">52</b></label>
+      <input type="range" id="altura" min="5" max="90" step="1" value="52" />
+    </div>
+    <div class="row">
+      <label>Escala do ruído <b id="escalaVal">2.4</b></label>
+      <input type="range" id="escala" min="0.5" max="6" step="0.1" value="2.4" />
+    </div>
+    <div class="row">
+      <label>Oitavas (detalhe) <b id="oitavasVal">6</b></label>
+      <input type="range" id="oitavas" min="1" max="9" step="1" value="6" />
+    </div>
+    <div class="row">
+      <label>Resolução da malha <b id="resVal">192</b></label>
+      <input type="range" id="res" min="48" max="384" step="16" value="192" />
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="title">Água & Ambiente</div>
+    <div class="row">
+      <label>Nível da água <b id="aguaVal">0.22</b></label>
+      <input type="range" id="agua" min="0" max="0.8" step="0.01" value="0.22" />
+    </div>
+    <div class="row">
+      <label>Hora do dia <b id="solVal">14h</b></label>
+      <input type="range" id="sol" min="5" max="21" step="0.2" value="14" />
+    </div>
+    <div class="row">
+      <label>Densidade de árvores <b id="arvVal">900</b></label>
+      <input type="range" id="arv" min="0" max="6000" step="100" value="900" />
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="title">Exibição</div>
+    <div class="checks">
+      <label><input type="checkbox" id="wire" /> Wireframe</label>
+      <label><input type="checkbox" id="curvas" /> Curvas de nível</label>
+      <label><input type="checkbox" id="girar" /> Girar câmera</label>
+      <label><input type="checkbox" id="neblina" checked /> Neblina</label>
+      <label><input type="checkbox" id="sombras" checked /> Sombras</label>
+      <label><input type="checkbox" id="aguaOn" checked /> Água</label>
+    </div>
+  </div>
+
+  <div class="buttons">
+    <button class="primary" id="novo">Novo mapa</button>
+    <button id="topo">Vista de topo</button>
+    <button id="reset">Resetar câmera</button>
+    <button id="png">Salvar PNG</button>
+  </div>
+</div>
+
+<div id="legend">
+  <div class="title">Altitudes</div>
+  <div class="item"><i class="sw" style="background:#f2f6fa"></i> Neve</div>
+  <div class="item"><i class="sw" style="background:#8b8f96"></i> Rocha</div>
+  <div class="item"><i class="sw" style="background:#5d7f47"></i> Floresta</div>
+  <div class="item"><i class="sw" style="background:#7ea55c"></i> Campo</div>
+  <div class="item"><i class="sw" style="background:#d9cba3"></i> Areia</div>
+  <div class="item"><i class="sw" style="background:#2f6f8f"></i> Água</div>
+</div>
+
+<div id="hud">
+  <span>Cota: <b id="hCota">—</b></span>
+  <span>X/Z: <b id="hPos">—</b></span>
+  <span>Vértices: <b id="hVerts">—</b></span>
+  <span>FPS: <b id="hFps">—</b></span>
+</div>
+
+<div id="help">
+  arrastar = orbitar &nbsp;·&nbsp; scroll = zoom &nbsp;·&nbsp; botão direito = deslocar<br />
+  mova o mouse sobre o terreno para ler a altitude
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ------------------------------------------------------------------ *
+ * 1. Ruído de Perlin com semente (determinístico)
+ * ------------------------------------------------------------------ */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const smooth = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+
+function criarPerlin(seed) {
+  const rand = mulberry32(seed >>> 0);
+  const perm = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) perm[i] = i;
+  for (let i = 255; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const t = perm[i]; perm[i] = perm[j]; perm[j] = t;
+  }
+  const p = new Uint8Array(512);
+  for (let i = 0; i < 512; i++) p[i] = perm[i & 255];
+  const gx = [1, -1, 1, -1, 1, -1, 0, 0];
+  const gy = [1, 1, -1, -1, 0, 0, 1, -1];
+  const grad = (h, x, y) => gx[h & 7] * x + gy[h & 7] * y;
+
+  return function noise2D(x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    const X = xi & 255, Y = yi & 255;
+    const xf = x - xi, yf = y - yi;
+    const u = smooth(xf), v = smooth(yf);
+    const aa = p[p[X] + Y], ba = p[p[X + 1] + Y];
+    const ab = p[p[X] + Y + 1], bb = p[p[X + 1] + Y + 1];
+    const x1 = lerp(grad(aa, xf, yf), grad(ba, xf - 1, yf), u);
+    const x2 = lerp(grad(ab, xf, yf - 1), grad(bb, xf - 1, yf - 1), u);
+    return lerp(x1, x2, v); // ~[-1, 1]
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * 2. Função de altura (fBm + variações por tipo de relevo)
+ * ------------------------------------------------------------------ */
+function criarCampoAltura({ seed, tipo, escala, oitavas }) {
+  const noise = criarPerlin(seed);
+
+  // u, v em [0,1] -> altura normalizada em [0,1]
+  return function altura(u, v) {
+    let freq = escala, amp = 1, soma = 0, norm = 0;
+
+    for (let o = 0; o < oitavas; o++) {
+      let n = noise(u * freq + seed * 0.017, v * freq - seed * 0.023);
+      if (tipo === 'montanhas' || tipo === 'canyon') {
+        n = 1 - Math.abs(n);          // ruído "ridged" -> cristas afiadas
+        n = n * 2 - 1;
+      }
+      soma += n * amp;
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2.02;
+    }
+
+    let h = (soma / norm) * 0.5 + 0.5; // [0,1]
+
+    if (tipo === 'canyon') {
+      const passos = 7;
+      h = Math.round(h * passos) / passos * 0.85 + h * 0.15;
+    }
+
+    if (tipo === 'ilha') {
+      // máscara radial: platô central cheio, queda suave para o mar nas bordas
+      const dx = (u - 0.5) * 2, dz = (v - 0.5) * 2;
+      const d = Math.sqrt(dx * dx + dz * dz);
+      const borda = clamp((d - 0.42) / 0.62, 0, 1);   // 0 até 42% do raio, 1 na borda
+      const mask = 1 - smooth(borda);
+      h = clamp(h * 1.25 * mask, 0, 1);
+    }
+
+    return clamp(h, 0, 1);
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * 3. Paleta de cores por altitude e inclinação
+ * ------------------------------------------------------------------ */
+const COR = {
+  fundo:    new THREE.Color('#20506b'),
+  areia:    new THREE.Color('#d9cba3'),
+  campo:    new THREE.Color('#7ea55c'),
+  floresta: new THREE.Color('#5d7f47'),
+  rocha:    new THREE.Color('#8b8f96'),
+  neve:     new THREE.Color('#f2f6fa'),
+};
+const tmpCor = new THREE.Color();
+
+function corDoTerreno(hNorm, nivelAgua, inclinacao, out) {
+  const t = (hNorm - nivelAgua) / Math.max(0.001, 1 - nivelAgua); // acima da água: [0,1]
+
+  if (t < 0) {                                  // leito submerso
+    out.copy(COR.fundo).lerp(COR.areia, clamp(1 + t * 6, 0, 1) * 0.5);
+  } else if (t < 0.05) {                        // praia
+    out.copy(COR.areia);
+  } else if (t < 0.10) {
+    out.copy(COR.areia).lerp(COR.campo, (t - 0.05) / 0.05);
+  } else if (t < 0.34) {
+    out.copy(COR.campo).lerp(COR.floresta, (t - 0.10) / 0.24);
+  } else if (t < 0.58) {
+    out.copy(COR.floresta).lerp(COR.rocha, (t - 0.34) / 0.24);
+  } else if (t < 0.80) {
+    out.copy(COR.rocha).lerp(COR.neve, (t - 0.58) / 0.22);
+  } else {
+    out.copy(COR.neve);
+  }
+
+  // encostas muito íngremes ficam rochosas (sem grama nem neve grudada)
+  if (t > 0.03 && inclinacao > 0.55) {
+    out.lerp(COR.rocha, clamp((inclinacao - 0.55) * 2.2, 0, 0.85));
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ *
+ * 4. Cena, câmera, luzes
+ * ------------------------------------------------------------------ */
+const TAM = 300;              // lado do mapa em unidades de mundo
+const cena = new THREE.Scene();
+cena.background = new THREE.Color('#0b1016');
+cena.fog = new THREE.Fog('#8fb3cc', TAM * 0.75, TAM * 2.3);
+
+const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.5, 3000);
+const CAM_INICIAL = new THREE.Vector3(TAM * 0.5, TAM * 0.34, TAM * 0.58);
+camera.position.copy(CAM_INICIAL);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.minDistance = 25;
+controls.maxDistance = TAM * 2.2;
+controls.target.set(0, 8, 0);
+
+const hemi = new THREE.HemisphereLight('#bcd9f2', '#3a3427', 0.65);
+cena.add(hemi);
+
+const sol = new THREE.DirectionalLight('#fff2d5', 2.1);
+sol.castShadow = true;
+sol.shadow.mapSize.set(2048, 2048);
+sol.shadow.camera.near = 1;
+sol.shadow.camera.far = TAM * 3;
+const S = TAM * 0.62;
+sol.shadow.camera.left = -S; sol.shadow.camera.right = S;
+sol.shadow.camera.top = S;   sol.shadow.camera.bottom = -S;
+sol.shadow.bias = -0.0006;
+cena.add(sol);
+cena.add(sol.target);
+
+/* céu em gradiente */
+const ceu = new THREE.Mesh(
+  new THREE.SphereGeometry(TAM * 2.6, 32, 16),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    uniforms: {
+      topo:  { value: new THREE.Color('#2f6ea8') },
+      baixo: { value: new THREE.Color('#cfe2f0') },
+    },
+    vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `
+      uniform vec3 topo; uniform vec3 baixo; varying vec3 vP;
+      void main(){ float h = clamp(normalize(vP).y * 0.5 + 0.5, 0.0, 1.0);
+        gl_FragColor = vec4(mix(baixo, topo, pow(h, 0.75)), 1.0); }`,
+  })
+);
+cena.add(ceu);
+
+/* ------------------------------------------------------------------ *
+ * 5. Terreno
+ * ------------------------------------------------------------------ */
+const matTerreno = new THREE.MeshStandardMaterial({
+  vertexColors: true, roughness: 0.94, metalness: 0.0, flatShading: false,
+});
+const terreno = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 1), matTerreno);
+terreno.rotation.x = -Math.PI / 2;
+terreno.receiveShadow = true;
+terreno.castShadow = true;
+cena.add(terreno);
+
+const matCurvas = new THREE.LineBasicMaterial({ color: 0x0b1016, transparent: true, opacity: 0.28 });
+let curvasNivel = null;
+
+/* água */
+const aguaGeo = new THREE.PlaneGeometry(TAM * 1.9, TAM * 1.9, 90, 90);
+const agua = new THREE.Mesh(aguaGeo, new THREE.MeshStandardMaterial({
+  color: '#2f6f8f', transparent: true, opacity: 0.78,
+  roughness: 0.12, metalness: 0.45,
+}));
+agua.rotation.x = -Math.PI / 2;
+agua.receiveShadow = false;
+cena.add(agua);
+const aguaBase = aguaGeo.attributes.position.array.slice();
+
+/* árvores (instanciadas) */
+const troncoGeo = new THREE.CylinderGeometry(0.14, 0.22, 1.1, 5);
+troncoGeo.translate(0, 0.55, 0);
+const folhaGeo = new THREE.ConeGeometry(0.95, 3.0, 7);
+folhaGeo.translate(0, 2.4, 0);
+const troncos = new THREE.InstancedMesh(troncoGeo, new THREE.MeshStandardMaterial({ color: '#4a3524', roughness: 1 }), 1);
+const folhas = new THREE.InstancedMesh(folhaGeo, new THREE.MeshStandardMaterial({ color: '#3f6b39', roughness: 0.9 }), 1);
+[troncos, folhas].forEach((m) => { m.castShadow = true; m.receiveShadow = true; cena.add(m); });
+
+/* moldura / caixa do mapa */
+const moldura = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(TAM, 1, TAM)),
+  new THREE.LineBasicMaterial({ color: 0x4fd1c5, transparent: true, opacity: 0.35 })
+);
+cena.add(moldura);
+
+/* marcador de posição do cursor */
+const marcador = new THREE.Mesh(
+  new THREE.ConeGeometry(1.6, 5, 12),
+  new THREE.MeshBasicMaterial({ color: 0xff6b57 })
+);
+marcador.rotation.x = Math.PI;
+marcador.visible = false;
+cena.add(marcador);
+
+/* ------------------------------------------------------------------ *
+ * 6. Construção do mapa
+ * ------------------------------------------------------------------ */
+const cfg = {
+  seed: 1337, tipo: 'ilha', altura: 52, escala: 2.4, oitavas: 6,
+  res: 192, agua: 0.22, hora: 14, arvores: 900,
+};
+let campo = null;      // função altura(u,v) -> [0,1]
+let alturas = null;    // grid de alturas em unidades de mundo
+let lado = 0;          // nº de vértices por lado
+
+function construirTerreno() {
+  campo = criarCampoAltura(cfg);
+  const seg = cfg.res;
+  lado = seg + 1;
+
+  const geo = new THREE.PlaneGeometry(TAM, TAM, seg, seg);
+  const pos = geo.attributes.position;
+  alturas = new Float32Array(lado * lado);
+
+  // 1ª passada: campo bruto + faixa real de valores
+  let min = Infinity, max = -Infinity;
+  for (let j = 0; j < lado; j++) {
+    for (let i = 0; i < lado; i++) {
+      const h = campo(i / seg, j / seg);
+      alturas[j * lado + i] = h;
+      if (h < min) min = h;
+      if (h > max) max = h;
+    }
+  }
+
+  // 2ª passada: normaliza para [0,1] e aplica curva de tom por tipo de relevo
+  const amp = Math.max(1e-6, max - min);
+  const expoente = { montanhas: 1.7, canyon: 1.25, colinas: 1.0, ilha: 1.1 }[cfg.tipo] || 1;
+  for (let k = 0; k < alturas.length; k++) {
+    const h = Math.pow((alturas[k] - min) / amp, expoente) * cfg.altura;
+    alturas[k] = h;
+    pos.setZ(k, h);   // plano ainda no XY -> Z é a altura
+  }
+
+  // cores por vértice (altitude + inclinação)
+  const cores = new Float32Array(lado * lado * 3);
+  const passo = TAM / seg;
+  for (let j = 0; j < lado; j++) {
+    for (let i = 0; i < lado; i++) {
+      const k = j * lado + i;
+      const h = alturas[k];
+      const hx = alturas[j * lado + Math.min(lado - 1, i + 1)] - alturas[j * lado + Math.max(0, i - 1)];
+      const hz = alturas[Math.min(lado - 1, j + 1) * lado + i] - alturas[Math.max(0, j - 1) * lado + i];
+      const inclinacao = Math.min(1, Math.sqrt(hx * hx + hz * hz) / (passo * 2.6));
+      corDoTerreno(h / cfg.altura, cfg.agua, inclinacao, tmpCor);
+      cores[k * 3] = tmpCor.r; cores[k * 3 + 1] = tmpCor.g; cores[k * 3 + 2] = tmpCor.b;
+    }
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(cores, 3));
+  geo.computeVertexNormals();
+
+  terreno.geometry.dispose();
+  terreno.geometry = geo;
+
+  document.getElementById('hVerts').textContent = (lado * lado).toLocaleString('pt-BR');
+}
+
+function recolorirTerreno() {
+  const geo = terreno.geometry;
+  const cores = geo.attributes.color;
+  const seg = lado - 1;
+  const passo = TAM / seg;
+  for (let j = 0; j < lado; j++) {
+    for (let i = 0; i < lado; i++) {
+      const k = j * lado + i;
+      const hx = alturas[j * lado + Math.min(lado - 1, i + 1)] - alturas[j * lado + Math.max(0, i - 1)];
+      const hz = alturas[Math.min(lado - 1, j + 1) * lado + i] - alturas[Math.max(0, j - 1) * lado + i];
+      const inclinacao = Math.min(1, Math.sqrt(hx * hx + hz * hz) / (passo * 2.6));
+      corDoTerreno(alturas[k] / cfg.altura, cfg.agua, inclinacao, tmpCor);
+      cores.setXYZ(k, tmpCor.r, tmpCor.g, tmpCor.b);
+    }
+  }
+  cores.needsUpdate = true;
+}
+
+/* altura interpolada em coordenadas de mundo */
+function alturaEm(x, z) {
+  const seg = lado - 1;
+  const u = (x / TAM + 0.5) * seg;
+  const v = (z / TAM + 0.5) * seg;
+  if (u < 0 || v < 0 || u > seg || v > seg) return null;
+  const i = Math.min(seg - 1, Math.floor(u)), j = Math.min(seg - 1, Math.floor(v));
+  const fu = u - i, fv = v - j;
+  const h00 = alturas[j * lado + i],       h10 = alturas[j * lado + i + 1];
+  const h01 = alturas[(j + 1) * lado + i], h11 = alturas[(j + 1) * lado + i + 1];
+  return lerp(lerp(h00, h10, fu), lerp(h01, h11, fu), fv);
+}
+
+/* árvores nas zonas de campo/floresta com pouca inclinação */
+const dummy = new THREE.Object3D();
+function construirArvores() {
+  const alvo = cfg.arvores;
+  if (troncos.count !== Math.max(1, alvo)) {
+    troncos.count = folhas.count = Math.max(1, alvo);
+    troncos.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, alvo) * 16), 16);
+    folhas.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, alvo) * 16), 16);
+  }
+  troncos.visible = folhas.visible = alvo > 0;
+  if (alvo === 0) return;
+
+  const rand = mulberry32(cfg.seed * 7919 + 13);
+  const nivel = cfg.agua * cfg.altura;
+  let n = 0, tentativas = 0;
+
+  // grade de ocupação: evita árvores empilhadas no mesmo ponto
+  const cel = 2.6;
+  const gLado = Math.ceil(TAM / cel);
+  const ocupado = new Uint8Array(gLado * gLado);
+
+  while (n < alvo && tentativas < alvo * 40) {
+    tentativas++;
+    const x = (rand() - 0.5) * TAM * 0.98;
+    const z = (rand() - 0.5) * TAM * 0.98;
+
+    const gi = Math.floor((x / TAM + 0.5) * gLado);
+    const gj = Math.floor((z / TAM + 0.5) * gLado);
+    const gk = gj * gLado + gi;
+    if (ocupado[gk]) continue;
+
+    const h = alturaEm(x, z);
+    if (h === null) continue;
+
+    const t = (h - nivel) / Math.max(0.001, cfg.altura - nivel);
+    if (t < 0.06 || t > 0.52) continue;                     // nem praia, nem rocha/neve
+
+    const d = 1.2;
+    const inc = Math.abs(alturaEm(x + d, z) - h) + Math.abs(alturaEm(x, z + d) - h);
+    if (inc > 1.7) continue;                                // encosta íngreme demais
+
+    ocupado[gk] = 1;
+    const s = 0.7 + rand() * 0.9;
+    dummy.position.set(x, h - 0.2, z);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    dummy.scale.set(s, s * (0.85 + rand() * 0.5), s);
+    dummy.updateMatrix();
+    troncos.setMatrixAt(n, dummy.matrix);
+    folhas.setMatrixAt(n, dummy.matrix);
+    n++;
+  }
+  for (let k = n; k < troncos.count; k++) {                  // sobras fora de vista
+    dummy.position.set(0, -9999, 0); dummy.scale.set(0.001, 0.001, 0.001);
+    dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+    troncos.setMatrixAt(k, dummy.matrix);
+    folhas.setMatrixAt(k, dummy.matrix);
+  }
+  troncos.instanceMatrix.needsUpdate = folhas.instanceMatrix.needsUpdate = true;
+  troncos.computeBoundingSphere?.();
+  folhas.computeBoundingSphere?.();
+}
+
+/* curvas de nível */
+function construirCurvas() {
+  if (curvasNivel) { cena.remove(curvasNivel); curvasNivel.geometry.dispose(); curvasNivel = null; }
+  if (!ui.curvas.checked) return;
+
+  const pontos = [];
+  const seg = lado - 1;
+  const passo = TAM / seg;
+  const intervalo = cfg.altura / 12;
+
+  const inter = (x1, z1, h1, x2, z2, h2, nivel) => {
+    const t = (nivel - h1) / (h2 - h1);
+    pontos.push(x1 + (x2 - x1) * t, nivel + 0.25, z1 + (z2 - z1) * t);
+  };
+
+  for (let j = 0; j < seg; j++) {
+    for (let i = 0; i < seg; i++) {
+      const x0 = -TAM / 2 + i * passo, z0 = -TAM / 2 + j * passo;
+      const a = alturas[j * lado + i],       b = alturas[j * lado + i + 1];
+      const c = alturas[(j + 1) * lado + i + 1], d = alturas[(j + 1) * lado + i];
+      const min = Math.min(a, b, c, d), max = Math.max(a, b, c, d);
+      const kIni = Math.ceil(min / intervalo), kFim = Math.floor(max / intervalo);
+      for (let k = kIni; k <= kFim; k++) {
+        const nivel = k * intervalo;
+        if (nivel < cfg.agua * cfg.altura) continue;
+        const cruz = [];
+        const arestas = [
+          [x0, z0, a, x0 + passo, z0, b],
+          [x0 + passo, z0, b, x0 + passo, z0 + passo, c],
+          [x0 + passo, z0 + passo, c, x0, z0 + passo, d],
+          [x0, z0 + passo, d, x0, z0, a],
+        ];
+        for (const [xa, za, ha, xb, zb, hb] of arestas) {
+          if ((ha - nivel) * (hb - nivel) < 0) cruz.push([xa, za, ha, xb, zb, hb]);
+        }
+        for (let m = 0; m + 1 < cruz.length; m += 2) {
+          inter(...cruz[m], nivel);
+          inter(...cruz[m + 1], nivel);
+        }
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pontos, 3));
+  curvasNivel = new THREE.LineSegments(geo, matCurvas);
+  cena.add(curvasNivel);
+}
+
+function atualizarAgua() {
+  const nivel = cfg.agua * cfg.altura;
+  agua.position.y = nivel;
+  agua.visible = ui.aguaOn.checked && cfg.agua > 0.001;
+  moldura.position.y = cfg.altura * 0.5;
+  moldura.scale.y = Math.max(1, cfg.altura);
+}
+
+function atualizarSol() {
+  const h = cfg.hora;
+  const ang = ((h - 6) / 12) * Math.PI;             // 6h -> nascente, 18h -> poente
+  const alt = Math.max(0.02, Math.sin(ang));
+  sol.position.set(Math.cos(ang) * TAM * 1.1, alt * TAM * 1.15, TAM * 0.42);
+  sol.intensity = 0.35 + alt * 2.0;
+
+  const quente = new THREE.Color('#ff9a52');
+  const branco = new THREE.Color('#fff3d8');
+  sol.color.copy(quente).lerp(branco, clamp(alt * 1.6, 0, 1));
+
+  const noite = new THREE.Color('#0e1a2b');
+  const dia = new THREE.Color('#cfe2f0');
+  const cBaixo = noite.clone().lerp(dia, clamp(alt * 1.9, 0, 1));
+  const cTopo = new THREE.Color('#0a1524').lerp(new THREE.Color('#2f6ea8'), clamp(alt * 1.6, 0, 1));
+  ceu.material.uniforms.baixo.value.copy(cBaixo);
+  ceu.material.uniforms.topo.value.copy(cTopo);
+  hemi.intensity = 0.18 + alt * 0.6;
+  if (cena.fog) cena.fog.color.copy(cBaixo);
+  renderer.toneMappingExposure = 0.85 + alt * 0.3;
+}
+
+function reconstruir({ malha = true } = {}) {
+  if (malha) construirTerreno();
+  atualizarAgua();
+  construirArvores();
+  construirCurvas();
+  atualizarSol();
+}
+
+/* ------------------------------------------------------------------ *
+ * 7. Interface
+ * ------------------------------------------------------------------ */
+const $ = (id) => document.getElementById(id);
+const ui = {
+  tipo: $('tipo'), seed: $('seed'), altura: $('altura'), escala: $('escala'),
+  oitavas: $('oitavas'), res: $('res'), agua: $('agua'), sol: $('sol'), arv: $('arv'),
+  wire: $('wire'), curvas: $('curvas'), girar: $('girar'),
+  neblina: $('neblina'), sombras: $('sombras'), aguaOn: $('aguaOn'),
+};
+
+function lerUI() {
+  cfg.tipo = ui.tipo.value;
+  cfg.seed = parseInt(ui.seed.value || '0', 10) | 0;
+  cfg.altura = +ui.altura.value;
+  cfg.escala = +ui.escala.value;
+  cfg.oitavas = +ui.oitavas.value;
+  cfg.res = +ui.res.value;
+  cfg.agua = +ui.agua.value;
+  cfg.hora = +ui.sol.value;
+  cfg.arvores = +ui.arv.value;
+
+  $('seedVal').textContent = cfg.seed;
+  $('alturaVal').textContent = cfg.altura;
+  $('escalaVal').textContent = cfg.escala.toFixed(1);
+  $('oitavasVal').textContent = cfg.oitavas;
+  $('resVal').textContent = cfg.res;
+  $('aguaVal').textContent = cfg.agua.toFixed(2);
+  $('arvVal').textContent = cfg.arvores;
+  const hh = Math.floor(cfg.hora), mm = Math.round((cfg.hora - hh) * 60);
+  $('solVal').textContent = `${hh}h${mm ? String(mm).padStart(2, '0') : ''}`;
+}
+
+/* mudanças que exigem recriar a malha */
+['tipo', 'seed', 'altura', 'escala', 'oitavas', 'res'].forEach((k) => {
+  ui[k].addEventListener('input', () => { lerUI(); reconstruir({ malha: true }); });
+});
+/* nível da água: só recolore + reposiciona */
+ui.agua.addEventListener('input', () => {
+  lerUI(); recolorirTerreno(); atualizarAgua(); construirArvores(); construirCurvas();
+});
+ui.sol.addEventListener('input', () => { lerUI(); atualizarSol(); });
+ui.arv.addEventListener('input', () => { lerUI(); construirArvores(); });
+
+ui.wire.addEventListener('change', () => {
+  matTerreno.wireframe = ui.wire.checked;
+  troncos.visible = folhas.visible = !ui.wire.checked && cfg.arvores > 0;
+});
+ui.curvas.addEventListener('change', construirCurvas);
+ui.neblina.addEventListener('change', () => {
+  cena.fog = ui.neblina.checked ? new THREE.Fog(0x8fb3cc, TAM * 0.75, TAM * 2.3) : null;
+  atualizarSol();
+  cena.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+});
+ui.sombras.addEventListener('change', () => { renderer.shadowMap.enabled = ui.sombras.checked; });
+ui.aguaOn.addEventListener('change', atualizarAgua);
+
+$('novo').addEventListener('click', () => {
+  ui.seed.value = Math.floor(Math.random() * 999999);
+  lerUI(); reconstruir({ malha: true });
+});
+$('reset').addEventListener('click', () => {
+  camera.position.copy(CAM_INICIAL);
+  controls.target.set(0, 8, 0);
+});
+$('topo').addEventListener('click', () => {
+  camera.position.set(0.01, TAM * 1.15, 0.01);
+  controls.target.set(0, 0, 0);
+});
+$('png').addEventListener('click', () => {
+  renderer.render(cena, camera);
+  const a = document.createElement('a');
+  a.download = `mapa-3d-${cfg.tipo}-${cfg.seed}.png`;
+  a.href = renderer.domElement.toDataURL('image/png');
+  a.click();
+});
+
+/* leitura de altitude sob o cursor */
+const raycaster = new THREE.Raycaster();
+const mouseNDC = new THREE.Vector2();
+let temMouse = false;
+renderer.domElement.addEventListener('pointermove', (e) => {
+  mouseNDC.x = (e.clientX / innerWidth) * 2 - 1;
+  mouseNDC.y = -(e.clientY / innerHeight) * 2 + 1;
+  temMouse = true;
+});
+renderer.domElement.addEventListener('pointerleave', () => {
+  temMouse = false; marcador.visible = false;
+  $('hCota').textContent = '—'; $('hPos').textContent = '—';
+});
+
+function atualizarLeitura() {
+  if (!temMouse) return;
+  raycaster.setFromCamera(mouseNDC, camera);
+  const hit = raycaster.intersectObject(terreno, false)[0];
+  if (!hit) { marcador.visible = false; return; }
+  const p = hit.point;
+  const nivel = cfg.agua * cfg.altura;
+  const cota = p.y - nivel;                       // cota relativa ao nível do mar
+  $('hCota').textContent = `${(cota * 20).toFixed(0)} m`;
+  $('hPos').textContent = `${p.x.toFixed(0)} / ${p.z.toFixed(0)}`;
+  marcador.visible = true;
+  marcador.position.set(p.x, p.y + 6, p.z);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ------------------------------------------------------------------ *
+ * 8. Loop de animação
+ * ------------------------------------------------------------------ */
+const relogio = new THREE.Clock();
+let frames = 0, tFps = 0;
+
+function animar() {
+  requestAnimationFrame(animar);
+  const dt = relogio.getDelta();
+  const t = relogio.elapsedTime;
+
+  if (ui.girar.checked) {
+    const r = Math.hypot(camera.position.x, camera.position.z);
+    const a = Math.atan2(camera.position.z, camera.position.x) + dt * 0.09;
+    camera.position.x = Math.cos(a) * r;
+    camera.position.z = Math.sin(a) * r;
+  }
+
+  // ondulação da água
+  if (agua.visible) {
+    const pos = aguaGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = aguaBase[i * 3], y = aguaBase[i * 3 + 1];
+      pos.array[i * 3 + 2] = Math.sin(x * 0.06 + t * 1.1) * 0.35
+                           + Math.cos(y * 0.08 - t * 0.85) * 0.28;
+    }
+    pos.needsUpdate = true;
+    aguaGeo.computeVertexNormals();
+  }
+
+  controls.update();
+  atualizarLeitura();
+  renderer.render(cena, camera);
+
+  frames++; tFps += dt;
+  if (tFps >= 0.5) {
+    $('hFps').textContent = Math.round(frames / tFps);
+    frames = 0; tFps = 0;
+  }
+}
+
+lerUI();
+reconstruir({ malha: true });
+animar();
+$('loading').remove();
+</script>
+</body>
+</html>
