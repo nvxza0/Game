@@ -1,29 +1,45 @@
 # Game
 
-## Mapa 3D de Terreno (`index.html`)
+Coleção de experiências interativas em arquivo único, sem build e sem dependências.
 
-Mapa 3D de terreno procedural em um único arquivo HTML, sem build e sem dependências locais
-(Three.js carregado por CDN via `importmap`). Basta abrir `index.html` no navegador.
+## Casa Interativa (`index.html`)
 
-### Recursos
+Interior completo de uma casa em 3D feito só com HTML, CSS e JavaScript — sem frameworks,
+sem imagens e sem arquivos de áudio. Abra `index.html` no navegador.
 
-- **Relevo procedural** com ruído de Perlin próprio (fBm), determinístico por semente.
-- **4 tipos de relevo**: Ilha (máscara radial), Montanhas (ruído *ridged*), Colinas e Platôs/Canyon (terraceado).
-- **Coloração por altitude e inclinação**: água, praia, campo, floresta, rocha e neve; encostas íngremes viram rocha.
-- **Água animada** com nível ajustável, que redefine praia, vegetação e curvas de nível.
-- **Vegetação instanciada** (`InstancedMesh`) posicionada só em cotas e declives compatíveis.
-- **Ciclo de luz** (5h–21h) com cor do sol, céu em gradiente, neblina e sombras dinâmicas.
-- **Curvas de nível** geradas por *marching squares* sobre a grade de alturas.
-- **Leitura de cota** sob o cursor via raycast, resolução da malha de 48 a 384 segmentos,
-  vista de topo, rotação automática e exportação da vista em PNG.
+### Ambientes
 
-### Controles
+Corredor (o eixo que liga tudo), sala de estar, sala de jantar, cozinha, quarto principal,
+quarto secundário, banheiro e escritório. Cada cômodo é um cenário de 1200×675 px com teto,
+sanca, paredes laterais em perspectiva, rodapé, piso em `rotateX` real (madeira, porcelanato
+ou mármore), janelas, portas e mobiliário desenhado em CSS.
 
-| Ação | Comando |
+### Navegação
+
+- Clique em uma **porta** ou em um **arco** para abrir e entrar no ambiente vizinho.
+- Clique nos cômodos da **planta baixa** (SVG) ou nos atalhos abaixo do palco.
+- Teclado: `1`–`8` vão direto ao ambiente, `←`/`→` percorrem a casa, `L` alterna a luz,
+  `N` alterna dia/noite, `Esc` fecha painéis.
+
+### Interações
+
+| Grupo | O que acontece |
 | --- | --- |
-| Orbitar | arrastar com o botão esquerdo |
-| Zoom | scroll |
-| Deslocar (pan) | arrastar com o botão direito |
-| Ler altitude | mover o mouse sobre o terreno |
+| Iluminação | interruptor de parede por cômodo, botão de todas as luzes, modo dia/noite, lustre com dimmer de 3 níveis, abajures, pendentes, spots e fita de LED RGB |
+| Portas e vãos | abertura com rotação 3D e rangido antes de trocar de ambiente |
+| Aberturas | cortinas que correm, persiana que recolhe, céu com nuvens de dia e lua/estrelas de noite |
+| Cozinha | cooktop com chamas, torneira com jato e respingo, geladeira que abre com luz interna, micro-ondas, gavetas |
+| Banheiro | chuveiro com água e vapor que embaça o espelho, torneira, vaso com tampa e descarga |
+| Sala e jantar | TV com imagem e estática, almofadas, velas, vitrola que gira e toca melodia |
+| Quartos | cama que arruma/desarruma, guarda-roupa de duas portas, caixa de brinquedos, globo que gira, bola que quica |
+| Escritório | dois monitores com código rolando, impressora que imprime, café com vapor, relógio de parede com a hora real |
+| Progresso | contador de objetos descobertos (116 no total) e painel de inspeção com a descrição de cada peça |
 
-Todos os parâmetros ficam no painel lateral esquerdo. "Novo mapa" sorteia uma semente nova.
+Todos os efeitos sonoros são sintetizados ao vivo pela Web Audio API (osciladores e ruído
+filtrado) e podem ser silenciados. Layout responsivo: no desktop a planta fica na coluna
+lateral; até 1080 px ela vai para baixo do palco, que é redimensionado por JavaScript para
+nunca sobrar borda.
+
+## A pena desenha o Brasil (`pena-mapa-brasil.html`)
+
+Animação em arquivo único: uma pena traça o contorno do mapa do Brasil.
