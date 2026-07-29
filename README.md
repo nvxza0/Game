@@ -1,44 +1,68 @@
 # Game
 
-Coleção de experiências interativas em arquivo único, sem build e sem dependências.
+Coleção de experiências interativas em arquivo único, sem build e sem dependências locais.
 
-## Casa Interativa (`index.html`)
+## Casa 3D em Three.js (`index.html`)
 
-Interior completo de uma casa em 3D feito só com HTML, CSS e JavaScript — sem frameworks,
-sem imagens e sem arquivos de áudio. Abra `index.html` no navegador.
+Interior completo de uma casa em 3D: sala de estar, cozinha, quarto, banheiro e corredor,
+com paredes, portas, janelas, piso, teto, iluminação interna, sombras e texturas.
+Tudo em **um único arquivo**, com o Three.js importado por CDN (`unpkg`, via import map).
+Abra `index.html` no navegador — não há instalação nem servidor obrigatório.
 
-### Ambientes
+### Planta (16 × 12 m, pé-direito 2,8 m)
 
-Corredor (o eixo que liga tudo), sala de estar, sala de jantar, cozinha, quarto principal,
-quarto secundário, banheiro e escritório. Cada cômodo é um cenário de 1200×675 px com teto,
-sanca, paredes laterais em perspectiva, rodapé, piso em `rotateX` real (madeira, porcelanato
-ou mármore), janelas, portas e mobiliário desenhado em CSS.
+```
+            z = -6  (fachada sul: 3 janelas)
+  ┌───────────────────────────────┬───────────────────────────┐
+  │  SALA DE ESTAR                │  COZINHA                  │
+  │  x -8..0.5 · z -6..-1         │  x 0.5..8 · z -6..-1      │
+  ├───────────────────────────────┴───────────────────────────┤
+  │  CORREDOR  z -1..1   (porta de entrada na parede oeste)   │
+  ├───────────────────────────────┬───────────────────────────┤
+  │  QUARTO                       │  BANHEIRO                 │
+  │  x -8..1 · z 1..6             │  x 1..8 · z 1..6          │
+  └───────────────────────────────┴───────────────────────────┘
+            z = +6  (fundo: 2 janelas)
+```
 
-### Navegação
+### Conteúdo da cena
 
-- Clique em uma **porta** ou em um **arco** para abrir e entrar no ambiente vizinho.
-- Clique nos cômodos da **planta baixa** (SVG) ou nos atalhos abaixo do palco.
-- Teclado: `1`–`8` vão direto ao ambiente, `←`/`→` percorrem a casa, `L` alterna a luz,
-  `N` alterna dia/noite, `Esc` fecha painéis.
-
-### Interações
-
-| Grupo | O que acontece |
+| Ambiente | Móveis e elementos |
 | --- | --- |
-| Iluminação | interruptor de parede por cômodo, botão de todas as luzes, modo dia/noite, lustre com dimmer de 3 níveis, abajures, pendentes, spots e fita de LED RGB |
-| Portas e vãos | abertura com rotação 3D e rangido antes de trocar de ambiente |
-| Aberturas | cortinas que correm, persiana que recolhe, céu com nuvens de dia e lua/estrelas de noite |
-| Cozinha | cooktop com chamas, torneira com jato e respingo, geladeira que abre com luz interna, micro-ondas, gavetas |
-| Banheiro | chuveiro com água e vapor que embaça o espelho, torneira, vaso com tampa e descarga |
-| Sala e jantar | TV com imagem e estática, almofadas, velas, vitrola que gira e toca melodia |
-| Quartos | cama que arruma/desarruma, guarda-roupa de duas portas, caixa de brinquedos, globo que gira, bola que quica |
-| Escritório | dois monitores com código rolando, impressora que imprime, café com vapor, relógio de parede com a hora real |
-| Progresso | contador de objetos descobertos (116 no total) e painel de inspeção com a descrição de cada peça |
+| Sala de estar | sofá de 3 lugares, poltrona, mesa de centro com decoração, TV com imagem e soundbar, rack, estante com livros, luminária de pé, planta, tapete, quadros, parede de destaque |
+| Cozinha | bancada corrida com armários e gavetas, tampo de mármore, cuba, torneira, fogão com forno e 4 bocas, coifa, armários aéreos, faixa de azulejos, geladeira, mesa redonda com 4 cadeiras, pendentes |
+| Quarto | cama com cabeceira, colchão, edredom e travesseiros, guarda-roupa de 3 portas, dois criados-mudos com abajures, banqueta, tapete, quadro, parede de destaque |
+| Banheiro | gabinete com cuba de apoio e torneira, espelho com arandelas, vaso sanitário com caixa acoplada, box com base, vidros e chuveiro, azulejos, toalheiro com toalhas, cesto |
+| Corredor | porta de entrada, portas que abrem sozinhas ao aproximar, aparador, espelho, tapete de passadeira, plantas, plafons |
+| Exterior | céu dia/noite, terreno, calçada, árvores e arbustos vistos pelas janelas |
 
-Todos os efeitos sonoros são sintetizados ao vivo pela Web Audio API (osciladores e ruído
-filtrado) e podem ser silenciados. Layout responsivo: no desktop a planta fica na coluna
-lateral; até 1080 px ela vai para baixo do palco, que é redimensionado por JavaScript para
-nunca sobrar borda.
+### Controles
+
+- **Andar:** `W` `A` `S` `D` ou setas · **Correr:** `Shift` · **Olhar:** mouse (clique para travar o cursor)
+- **Celular:** joystick à esquerda para andar, arrastar do lado direito para olhar
+- `L` liga/desliga as luzes · `N` alterna dia/noite · `O` alterna 1ª pessoa/órbita · `C` mostra/oculta o teto
+- Botões de navegação rápida levam direto a cada cômodo
+
+A câmera fica presa a 1,65 m do chão e colide com paredes e móveis (lista de retângulos AABB),
+então não atravessa o piso nem sai da área da casa. No modo órbita os limites de distância e
+de ângulo são recalculados a cada quadro para a câmera permanecer dentro do cômodo.
+
+### Como modificar
+
+- **Dimensões dos cômodos:** `CONFIG.house` (largura, profundidade, pé-direito, espessura) e
+  `CONFIG.layout` (linhas de divisão). Depois ajuste os retângulos em `ROOMS`.
+- **Novos móveis:** escreva uma função `criarX()` que devolve um `THREE.Group` "olhando para +Z",
+  adicione em `gFurniture` e registre a colisão com `addBoxCollider(x, z, largura, profundidade)`.
+- **Cores e materiais:** `CONFIG.colors`, as funções de textura (`drawWood`, `drawTiles`, …) e o
+  catálogo `MAT`.
+- **Iluminação:** `ambient`, `hemi`, `sun` e as constantes `DAY` / `NIGHT`; luminárias em
+  `criarPlafon`, `criarPendente`, `criarAbajur` e `criarLuminariaPe`.
+
+## Casa interativa em CSS (`casa-css.html`)
+
+Versão anterior do projeto: interior de uma casa feito apenas com HTML, CSS e JavaScript
+(sem Three.js e sem WebGL), com 8 ambientes em perspectiva CSS, planta baixa em SVG,
+116 objetos interativos e efeitos sonoros sintetizados pela Web Audio API.
 
 ## A pena desenha o Brasil (`pena-mapa-brasil.html`)
 
